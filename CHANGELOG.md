@@ -19,6 +19,9 @@ and this project adheres to
   to construct an ID and `as_str()` to read it. Deserializing a pane,
   session, or window ID now rejects malformed IDs.
 - **Breaking:** `error::map_add_intent` is now private to the crate.
+- **Breaking:** `new_session`, `new_window`, and `new_pane` take names,
+  target IDs, and working directories directly instead of borrowing resource
+  snapshots. See [Migrating from 0.7](README.md#migrating-from-07).
 - **Breaking:** require tmux 3.8 or later. Record formats now use raw
   length-prefixed data without the tmux 3.4–3.5 escape workaround. Linux CI
   tests tmux 3.8 directly in the regular test jobs.

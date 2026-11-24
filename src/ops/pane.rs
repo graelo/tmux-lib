@@ -1,7 +1,7 @@
 //! Pane-level operations.
 
-use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::{path::Path, str::FromStr};
 
 use crate::{
     Result,
@@ -112,20 +112,19 @@ impl Tmux {
         unframe_buffer(body, size)
     }
 
-    /// Create a pane by splitting the window with `window_id` horizontally,
-    /// and return the new pane's id.
+    /// Split the window horizontally and return the new pane's ID.
+    ///
+    /// Start the pane in `cwd` (which must be valid UTF-8). If `command`
+    /// is `None`, use tmux's default command.
     pub fn new_pane(
         &self,
-        reference_pane: &Pane,
-        pane_command: Option<&str>,
         window_id: &WindowId,
+        cwd: &Path,
+        command: Option<&str>,
     ) -> Result<PaneId> {
-        let dirpath = reference_pane
-            .dirpath
-            .to_str()
-            .ok_or(crate::error::Error::TmuxConfig(
-                "pane working directory is not valid UTF-8",
-            ))?;
+        let dirpath = cwd.to_str().ok_or(Error::TmuxConfig(
+            "pane working directory is not valid UTF-8",
+        ))?;
 
         let mut args = vec![
             "split-window",
@@ -138,8 +137,8 @@ impl Tmux {
             "-F",
             NEW_PANE_FORMAT,
         ];
-        if let Some(pane_command) = pane_command {
-            args.push(pane_command);
+        if let Some(command) = command {
+            args.push(command);
         }
 
         // Forks a client: `-c <dirpath>` carries a path this crate did not

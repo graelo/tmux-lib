@@ -5,6 +5,7 @@
 //! developer's own tmux server, which is what lets them assert exact counts
 //! and names rather than merely "not empty".
 
+use std::path::Path;
 use std::process::{Command, Output};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -12,11 +13,7 @@ use std::time::{Duration, Instant};
 
 use tmux_lib::{
     Server, Tmux,
-    state::{
-        pane::PaneId,
-        session::{Session, SessionId},
-        window::{Window, WindowId},
-    },
+    state::{pane::PaneId, window::Window},
 };
 
 /// Counter for generating unique names.
@@ -306,30 +303,23 @@ mod session_tests {
     #[test]
     fn new_session_creates_a_second_session() {
         require_tmux!();
-        on_each_transport("new", |server, tmux| {
-            let window = server.window();
-            let pane_ids = window.pane_ids().unwrap();
-            let panes = tmux.available_panes().unwrap();
-            let pane = panes
-                .iter()
-                .find(|p| pane_ids.contains(&p.id))
-                .expect("the initial window should have a pane");
-
+        on_each_transport("new", |_server, tmux| {
             let created_name = unique_name("created");
-            let template = Session {
-                id: SessionId::from_str("$0").unwrap(),
-                name: created_name.clone(),
-                dirpath: pane.dirpath.clone(),
-            };
-
-            let (_, window_id, pane_id) = tmux.new_session(&template, &window, pane, None).unwrap();
-
-            assert!(window_id.as_str().starts_with('@'));
-            assert!(pane_id.as_str().starts_with('%'));
+            let cwd = std::env::temp_dir().canonicalize().unwrap();
+            let (session_id, window_id, pane_id) = tmux
+                .new_session(&created_name, "first-window", &cwd, None)
+                .unwrap();
 
             let sessions = tmux.available_sessions().unwrap();
             assert_eq!(sessions.len(), 2);
-            assert!(sessions.iter().any(|s| s.name == created_name));
+            let session = sessions.iter().find(|s| s.id == session_id).unwrap();
+            assert_eq!(session.name, created_name);
+            assert_eq!(session.dirpath, cwd);
+
+            let windows = tmux.available_windows().unwrap();
+            let window = windows.iter().find(|w| w.id == window_id).unwrap();
+            assert_eq!(window.name, "first-window");
+            assert_eq!(window.pane_ids().unwrap(), vec![pane_id]);
         });
     }
 }
@@ -364,31 +354,15 @@ mod window_tests {
                 .iter()
                 .find(|s| s.name == server.session_name())
                 .expect("our session");
-            let window = server.window();
-            let pane_ids = window.pane_ids().unwrap();
-            let panes = tmux.available_panes().unwrap();
-            let pane = panes
-                .iter()
-                .find(|p| pane_ids.contains(&p.id))
-                .expect("the initial window should have a pane");
-
-            let template = Window {
-                id: WindowId::from_str("@0").unwrap(),
-                index: 0,
-                is_active: false,
-                layout: String::new(),
-                name: "test-window".to_owned(),
-                sessions: vec![server.session_name().to_owned()],
-            };
-
-            let (window_id, pane_id) = tmux.new_window(session, &template, pane, None).unwrap();
-
-            assert!(window_id.as_str().starts_with('@'));
-            assert!(pane_id.as_str().starts_with('%'));
+            let (window_id, pane_id) = tmux
+                .new_window(&session.id, "test-window", Path::new("/"), None)
+                .unwrap();
 
             let windows = tmux.available_windows().unwrap();
             assert_eq!(windows.len(), 2);
-            assert!(windows.iter().any(|w| w.name == "test-window"));
+            let window = windows.iter().find(|w| w.id == window_id).unwrap();
+            assert_eq!(window.name, "test-window");
+            assert_eq!(window.pane_ids().unwrap(), vec![pane_id]);
         });
     }
 
@@ -532,14 +506,7 @@ mod pane_tests {
         require_tmux!();
         on_each_transport("newpane", |server, tmux| {
             let window = server.window();
-            let pane_ids = window.pane_ids().unwrap();
-            let panes = tmux.available_panes().unwrap();
-            let pane = panes
-                .iter()
-                .find(|p| pane_ids.contains(&p.id))
-                .expect("the initial window should have a pane");
-
-            let new_pane_id = tmux.new_pane(pane, None, &window.id).unwrap();
+            let new_pane_id = tmux.new_pane(&window.id, Path::new("/"), None).unwrap();
 
             assert!(new_pane_id.as_str().starts_with('%'));
 
@@ -850,7 +817,7 @@ mod control_routing_tests {
     }
 
     #[test]
-    fn a_control_handle_creates_panes_windows_and_sessions() {
+    fn a_control_handle_creates_panes_and_windows() {
         require_tmux!();
         let server = TestServer::start("ctlnew");
         let control = server.control();
@@ -863,7 +830,7 @@ mod control_routing_tests {
             .next()
             .expect("the initial session has a pane");
 
-        let new_pane = control.new_pane(&pane, None, &window.id).unwrap();
+        let new_pane = control.new_pane(&window.id, &pane.dirpath, None).unwrap();
         assert!(
             control
                 .available_panes()
@@ -878,7 +845,9 @@ mod control_routing_tests {
             .into_iter()
             .next()
             .unwrap();
-        let (new_window, _) = control.new_window(&session, &window, &pane, None).unwrap();
+        let (new_window, _) = control
+            .new_window(&session.id, &window.name, &pane.dirpath, None)
+            .unwrap();
         assert!(
             control
                 .available_windows()

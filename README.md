@@ -60,6 +60,18 @@ Import resources and their IDs from `tmux_lib::state`. For example, replace
 `state::session` and `state::window`; `Client` lives in `state::client`.
 `Tmux`, `Server`, and `Result` are still at the crate root.
 
+Creation methods take the values they use, not snapshots:
+
+| 0.7 call                                     | New call                                                       |
+| -------------------------------------------- | -------------------------------------------------------------- |
+| `new_session(&session, &window, &pane, cmd)` | `new_session(&session.name, &window.name, &pane.dirpath, cmd)` |
+| `new_window(&session, &window, &pane, cmd)`  | `new_window(&session.id, &window.name, &pane.dirpath, cmd)`    |
+| `new_pane(&pane, cmd, &window.id)`           | `new_pane(&window.id, &pane.dirpath, cmd)`                     |
+
+To create a window from scratch, pass a name such as `"logs"` and a
+directory such as `Path::new("/tmp")` directly. The same IDs are returned
+as before.
+
 Use `window.pane_ids()?` to propagate a layout parse error. Replace direct
 `PaneId` construction with `"%3".parse::<PaneId>()?` and field access with
 `id.as_str()`.
