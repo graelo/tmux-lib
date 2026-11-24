@@ -71,7 +71,7 @@ impl Pane {
 ///
 /// ```
 /// use std::str::FromStr;
-/// use tmux_lib::pane_id::PaneId;
+/// use tmux_lib::state::pane::PaneId;
 ///
 /// let id = PaneId::from_str("%42").unwrap();
 /// assert_eq!(id.as_str(), "%42");
@@ -81,7 +81,16 @@ impl Pane {
 /// assert_eq!(id.as_str(), "%7");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct PaneId(pub String);
+#[serde(try_from = "String")]
+pub struct PaneId(String);
+
+impl TryFrom<String> for PaneId {
+    type Error = Error;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        value.parse()
+    }
+}
 
 impl FromStr for PaneId {
     type Err = Error;
@@ -462,6 +471,16 @@ mod tests {
 #[cfg(test)]
 mod id_tests {
     use super::*;
+
+    #[test]
+    fn deserialize_pane_id_validates_the_string() {
+        use serde::de::value::{Error, StrDeserializer};
+
+        let parse = |input| PaneId::deserialize(StrDeserializer::<Error>::new(input));
+
+        assert_eq!(parse("%42").unwrap().as_str(), "%42");
+        assert!(parse("%not-an-id").is_err());
+    }
 
     #[test]
     fn test_parse_pane_id_fn() {

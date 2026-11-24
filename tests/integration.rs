@@ -11,7 +11,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use tmux_lib::{
-    Server, Tmux, session::Session, session_id::SessionId, window::Window, window_id::WindowId,
+    Server, Tmux,
+    state::{
+        pane::PaneId,
+        session::{Session, SessionId},
+        window::{Window, WindowId},
+    },
 };
 
 /// Counter for generating unique names.
@@ -303,10 +308,11 @@ mod session_tests {
         require_tmux!();
         on_each_transport("new", |server, tmux| {
             let window = server.window();
+            let pane_ids = window.pane_ids().unwrap();
             let panes = tmux.available_panes().unwrap();
             let pane = panes
                 .iter()
-                .find(|p| window.pane_ids().contains(&p.id))
+                .find(|p| pane_ids.contains(&p.id))
                 .expect("the initial window should have a pane");
 
             let created_name = unique_name("created");
@@ -359,10 +365,11 @@ mod window_tests {
                 .find(|s| s.name == server.session_name())
                 .expect("our session");
             let window = server.window();
+            let pane_ids = window.pane_ids().unwrap();
             let panes = tmux.available_panes().unwrap();
             let pane = panes
                 .iter()
-                .find(|p| window.pane_ids().contains(&p.id))
+                .find(|p| pane_ids.contains(&p.id))
                 .expect("the initial window should have a pane");
 
             let template = Window {
@@ -525,10 +532,11 @@ mod pane_tests {
         require_tmux!();
         on_each_transport("newpane", |server, tmux| {
             let window = server.window();
+            let pane_ids = window.pane_ids().unwrap();
             let panes = tmux.available_panes().unwrap();
             let pane = panes
                 .iter()
-                .find(|p| window.pane_ids().contains(&p.id))
+                .find(|p| pane_ids.contains(&p.id))
                 .expect("the initial window should have a pane");
 
             let new_pane_id = tmux.new_pane(pane, None, &window.id).unwrap();
@@ -598,7 +606,7 @@ mod window_pane_ids_tests {
         on_each_transport("paneids", |server, tmux| {
             server.raw(&["split-window", "-v", "-t", server.session_name()]);
 
-            let pane_ids = server.window().pane_ids();
+            let pane_ids = server.window().pane_ids().unwrap();
             assert_eq!(pane_ids.len(), 2);
 
             let panes = tmux.available_panes().unwrap();
@@ -920,10 +928,8 @@ mod control_routing_tests {
             "#{pane_id}",
             r"printf '\033[31mred\033[0m π\n%%end 1 2 3 BBB\nframed-done\n'; exec cat",
         ]);
-        let pane_id = tmux_lib::pane_id::PaneId::from_str(
-            String::from_utf8(output.stdout).unwrap().trim_end(),
-        )
-        .unwrap();
+        let pane_id =
+            PaneId::from_str(String::from_utf8(output.stdout).unwrap().trim_end()).unwrap();
 
         let deadline = Instant::now() + Duration::from_secs(5);
         let forked = loop {
@@ -957,7 +963,7 @@ mod control_routing_tests {
         let server = TestServer::start("ctlcapfail");
         let control = server.control();
 
-        let missing = tmux_lib::pane_id::PaneId::from_str("%99999").unwrap();
+        let missing = PaneId::from_str("%99999").unwrap();
         assert!(control.capture_pane(&missing).is_err());
 
         // The connection is still usable, and a capture that worked cleaned

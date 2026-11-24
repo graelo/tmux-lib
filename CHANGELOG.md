@@ -8,13 +8,17 @@ and this project adheres to
 
 ## [Unreleased]
 
-### Added
-
-- Group resource types and IDs under `tmux_lib::state`. Existing import paths
-  still work.
-
 ### Changed
 
+- **Breaking:** import resources and IDs from `tmux_lib::state`; the old
+  root modules are gone. For example, import `Pane` and `PaneId` from
+  `tmux_lib::state::pane`.
+- **Breaking:** `Window::pane_ids()` returns a `Result` instead of panicking
+  on an invalid layout.
+- **Breaking:** the string inside `PaneId` is private. Use string parsing
+  to construct an ID and `as_str()` to read it. Deserializing a pane,
+  session, or window ID now rejects malformed IDs.
+- **Breaking:** `error::map_add_intent` is now private to the crate.
 - **Breaking:** require tmux 3.8 or later. Record formats now use raw
   length-prefixed data without the tmux 3.4–3.5 escape workaround. Linux CI
   tests tmux 3.8 directly in the regular test jobs.
