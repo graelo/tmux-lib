@@ -56,13 +56,22 @@ impl Session {
 ///
 /// ```
 /// use std::str::FromStr;
-/// use tmux_lib::session_id::SessionId;
+/// use tmux_lib::state::session::SessionId;
 ///
 /// let id = SessionId::from_str("$3").unwrap();
 /// assert_eq!(id.as_str(), "$3");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String")]
 pub struct SessionId(String);
+
+impl TryFrom<String> for SessionId {
+    type Error = Error;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        value.parse()
+    }
+}
 
 impl FromStr for SessionId {
     type Err = Error;
@@ -318,6 +327,16 @@ mod tests {
 #[cfg(test)]
 mod id_tests {
     use super::*;
+
+    #[test]
+    fn deserialize_session_id_validates_the_string() {
+        use serde::de::value::{Error, StrDeserializer};
+
+        let parse = |input| SessionId::deserialize(StrDeserializer::<Error>::new(input));
+
+        assert_eq!(parse("$42").unwrap().as_str(), "$42");
+        assert!(parse("$not-an-id").is_err());
+    }
 
     #[test]
     fn test_parse_session_id_fn() {

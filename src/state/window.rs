@@ -39,10 +39,14 @@ pub struct Window {
 }
 
 impl Window {
-    /// Return all `PaneId` in this window.
-    pub fn pane_ids(&self) -> Vec<PaneId> {
-        let layout = layout::parse_window_layout(&self.layout).unwrap();
-        layout.pane_ids().iter().map(PaneId::from).collect()
+    /// Return the IDs of all panes in this window.
+    ///
+    /// # Errors
+    ///
+    /// Returns a parse error if the layout string is invalid.
+    pub fn pane_ids(&self) -> crate::Result<Vec<PaneId>> {
+        let layout = layout::parse_window_layout(&self.layout)?;
+        Ok(layout.pane_ids().iter().map(PaneId::from).collect())
     }
 }
 
@@ -85,13 +89,22 @@ impl Window {
 ///
 /// ```
 /// use std::str::FromStr;
-/// use tmux_lib::window_id::WindowId;
+/// use tmux_lib::state::window::WindowId;
 ///
 /// let id = WindowId::from_str("@10").unwrap();
 /// assert_eq!(id.as_str(), "@10");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String")]
 pub struct WindowId(String);
+
+impl TryFrom<String> for WindowId {
+    type Error = Error;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        value.parse()
+    }
+}
 
 impl FromStr for WindowId {
     type Err = Error;
@@ -322,7 +335,7 @@ mod tests {
             sessions: vec![String::from("session")],
         };
 
-        let pane_ids = window.pane_ids();
+        let pane_ids = window.pane_ids().unwrap();
         assert_eq!(pane_ids.len(), 1);
         assert_eq!(pane_ids[0], PaneId::from_str("%11").unwrap());
     }
@@ -338,7 +351,7 @@ mod tests {
             sessions: vec![String::from("pytorch")],
         };
 
-        let pane_ids = window.pane_ids();
+        let pane_ids = window.pane_ids().unwrap();
         assert_eq!(pane_ids.len(), 2);
         assert_eq!(pane_ids[0], PaneId::from_str("%8").unwrap());
         assert_eq!(pane_ids[1], PaneId::from_str("%9").unwrap());
@@ -358,11 +371,23 @@ mod tests {
             sessions: vec![String::from("pytorch")],
         };
 
-        let pane_ids = window.pane_ids();
+        let pane_ids = window.pane_ids().unwrap();
         assert_eq!(pane_ids.len(), 3);
         assert_eq!(pane_ids[0], PaneId::from_str("%1").unwrap());
         assert_eq!(pane_ids[1], PaneId::from_str("%2").unwrap());
         assert_eq!(pane_ids[2], PaneId::from_str("%3").unwrap());
+    }
+
+    #[test]
+    fn window_pane_ids_returns_an_error_for_an_invalid_layout() {
+        let mut window =
+            parse_one("@5\x1f0\x1ftrue\x1f64f0,334x85,0,0,11\x1f3\x1fben\x1f4\x1frust\n").unwrap();
+        window.layout = "not a layout".to_owned();
+
+        assert!(matches!(
+            window.pane_ids(),
+            Err(crate::error::Error::ParseError { .. })
+        ));
     }
 
     fn framed_window_record(name: &[u8], sessions: &[u8]) -> Vec<u8> {
@@ -420,6 +445,16 @@ mod tests {
 #[cfg(test)]
 mod id_tests {
     use super::*;
+
+    #[test]
+    fn deserialize_window_id_validates_the_string() {
+        use serde::de::value::{Error, StrDeserializer};
+
+        let parse = |input| WindowId::deserialize(StrDeserializer::<Error>::new(input));
+
+        assert_eq!(parse("@42").unwrap().as_str(), "@42");
+        assert!(parse("@not-an-id").is_err());
+    }
 
     #[test]
     fn test_parse_window_id_fn() {

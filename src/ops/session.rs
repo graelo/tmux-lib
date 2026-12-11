@@ -1,14 +1,16 @@
 //! Session-level operations.
 
+use std::path::Path;
+
 use nom::{Parser, character::complete::char, combinator::all_consuming};
 
 use crate::{
     Result,
-    error::{map_add_intent, map_byte_parse_error},
+    error::{Error, map_add_intent, map_byte_parse_error},
     state::{
-        pane::{Pane, PaneId, parse_pane_id},
+        pane::{PaneId, parse_pane_id},
         session::{Session, SessionId, parse_session_id},
-        window::{Window, WindowId, parse_window_id},
+        window::{WindowId, parse_window_id},
     },
     tmux::Tmux,
     wire::{
@@ -29,23 +31,21 @@ impl Tmux {
             .map_err(|e| map_byte_parse_error("Session", SESSION_INTENT.as_str(), e))
     }
 
-    /// Create a session, and with it a window and a pane.
+    /// Create a named session and its first window; return their IDs and the
+    /// ID of the first pane.
     ///
-    /// The session name is taken from `session`, and the working directory
-    /// from `pane`.
+    /// Start the pane in `cwd` (which must be valid UTF-8). If `command`
+    /// is `None`, use tmux's default command.
     pub fn new_session(
         &self,
-        session: &Session,
-        window: &Window,
-        pane: &Pane,
-        pane_command: Option<&str>,
+        session_name: &str,
+        window_name: &str,
+        cwd: &Path,
+        command: Option<&str>,
     ) -> Result<(SessionId, WindowId, PaneId)> {
-        let dirpath = pane
-            .dirpath
-            .to_str()
-            .ok_or(crate::error::Error::TmuxConfig(
-                "pane working directory is not valid UTF-8",
-            ))?;
+        let dirpath = cwd.to_str().ok_or(Error::TmuxConfig(
+            "pane working directory is not valid UTF-8",
+        ))?;
 
         let mut args = vec![
             "new-session",
@@ -53,15 +53,15 @@ impl Tmux {
             "-c",
             dirpath,
             "-s",
-            &session.name,
+            session_name,
             "-n",
-            &window.name,
+            window_name,
             "-P",
             "-F",
             NEW_SESSION_FORMAT,
         ];
-        if let Some(pane_command) = pane_command {
-            args.push(pane_command);
+        if let Some(command) = command {
+            args.push(command);
         }
 
         // Forks a client: the session and window names and the working

@@ -88,7 +88,7 @@ pub enum Error {
 ///
 /// This maps to a `Error::ParseError`.
 #[must_use]
-pub fn map_add_intent(
+pub(crate) fn map_add_intent(
     desc: &'static str,
     intent: &'static str,
     nom_err: nom::Err<nom::error::Error<&str>>,

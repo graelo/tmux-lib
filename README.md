@@ -52,6 +52,30 @@ The handle is `Send + Sync + Clone`. Clones share the same control connection.
 Its methods block; from an async caller, bridge with your runtime's blocking
 helper, such as `smol::unblock(move || tmux.available_panes())`.
 
+## Migrating from 0.7
+
+Import resources and their IDs from `tmux_lib::state`. For example, replace
+`tmux_lib::{pane::Pane, pane_id::PaneId}` with
+`tmux_lib::state::pane::{Pane, PaneId}`. The same grouping applies to
+`state::session` and `state::window`; `Client` lives in `state::client`.
+`Tmux`, `Server`, and `Result` are still at the crate root.
+
+Creation methods take the values they use, not snapshots:
+
+| 0.7 call                                     | New call                                                       |
+| -------------------------------------------- | -------------------------------------------------------------- |
+| `new_session(&session, &window, &pane, cmd)` | `new_session(&session.name, &window.name, &pane.dirpath, cmd)` |
+| `new_window(&session, &window, &pane, cmd)`  | `new_window(&session.id, &window.name, &pane.dirpath, cmd)`    |
+| `new_pane(&pane, cmd, &window.id)`           | `new_pane(&window.id, &pane.dirpath, cmd)`                     |
+
+To create a window from scratch, pass a name such as `"logs"` and a
+directory such as `Path::new("/tmp")` directly. The same IDs are returned
+as before.
+
+Use `window.pane_ids()?` to propagate a layout parse error. Replace direct
+`PaneId` construction with `"%3".parse::<PaneId>()?` and field access with
+`id.as_str()`.
+
 ## Choosing a transport
 
 `Tmux::spawning()` forks a `tmux` client per command. It costs nothing to
