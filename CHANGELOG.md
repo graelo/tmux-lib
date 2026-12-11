@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-11
+
 ### Changed
 
 - **Breaking:** import resources and IDs from `tmux_lib::state`; the old
