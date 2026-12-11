@@ -11,14 +11,14 @@ Read or manipulate tmux.
 
 | `tmux-lib`          | tmux   | Rust   |
 | ------------------- | ------ | ------ |
-| Next release (main) | 3.8+   | 1.95+  |
+| 0.8                 | 3.8+   | 1.95+  |
 | 0.7                 | 3.4+   | 1.95+  |
 
 Install the latest published release:
 
 ```toml
 [dependencies]
-tmux-lib = "0.7"
+tmux-lib = "0.8"
 ```
 
 ## Getting started
