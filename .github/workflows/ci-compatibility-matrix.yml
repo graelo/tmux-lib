@@ -72,7 +72,7 @@ jobs:
       - name: Install cargo-nextest
         uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
-          tool: cargo-nextest@0.9.133
+          tool: cargo-nextest@0.9.152
 
       - name: Test
         run: ./ci/test_full.sh
@@ -141,7 +141,7 @@ jobs:
       - name: Install cargo-nextest
         uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
-          tool: cargo-nextest@0.9.133
+          tool: cargo-nextest@0.9.152
 
       - name: Test
         run: ./ci/test_full.sh
